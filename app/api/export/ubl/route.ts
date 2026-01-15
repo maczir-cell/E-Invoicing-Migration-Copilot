@@ -4,13 +4,22 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
 import { env } from "@/lib/config";
 import logger from "@/lib/logger";
+import { checkRateLimit, getIdentifier, rateLimitHeaders } from "@/lib/rate-limit";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { generateUblInvoice } from "@/server/export/ubl-generator";
 
 const exportLogger = logger.child({ module: "api-export-ubl" });
+
+// Request body schema
+const exportRequestSchema = z.object({
+  invoiceIds: z.array(z.string().uuid()).min(1).max(100),
+  dossierId: z.string().uuid(),
+  organisationId: z.string().uuid(),
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,16 +35,38 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Parse request body
-    const body = await request.json();
-    const { invoiceIds, dossierId, organisationId } = body;
+    // Rate limiting
+    const identifier = getIdentifier(request, user.id);
+    const rateLimitResult = await checkRateLimit(identifier, "export");
 
-    if (!invoiceIds?.length || !dossierId || !organisationId) {
+    if (!rateLimitResult.success) {
+      exportLogger.warn({ userId: user.id }, "Rate limit exceeded for export");
       return NextResponse.json(
-        { error: "Missing required fields: invoiceIds, dossierId, organisationId" },
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: rateLimitHeaders(rateLimitResult) }
+      );
+    }
+
+    // Parse and validate request body
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON in request body" },
         { status: 400 }
       );
     }
+
+    const parseResult = exportRequestSchema.safeParse(body);
+    if (!parseResult.success) {
+      return NextResponse.json(
+        { error: "Invalid request", details: parseResult.error.flatten() },
+        { status: 422 }
+      );
+    }
+
+    const { invoiceIds, dossierId, organisationId } = parseResult.data;
 
     // Verify user has access to organisation
     const { data: membership } = await supabase

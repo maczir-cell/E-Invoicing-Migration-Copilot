@@ -326,3 +326,6 @@ export function groupResultsByRule(
 
   return grouped;
 }
+
+// Alias for backward compatibility
+export const validateInvoiceBatch = validateInvoices;

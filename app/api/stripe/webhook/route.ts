@@ -90,8 +90,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (error) {
+    // Log the error but return 200 to prevent Stripe from retrying
+    // This follows Stripe's best practices for webhook handling
     webhookLogger.error({ error, type: event.type }, "Failed to process webhook");
-    return NextResponse.json({ error: "Processing failed" }, { status: 500 });
+    // Return 200 so Stripe doesn't retry - we'll handle failures through monitoring
+    return NextResponse.json({ received: true, processed: false }, { status: 200 });
   }
 }
 

@@ -13,28 +13,32 @@ export default async function DashboardOverviewPage() {
 
   const { data: membership } = await supabase
     .from("memberships")
-    .select("org_id, organisation:organisations(*)")
+    .select("organisation_id, organisation:organisations(*)")
     .eq("user_id", user?.id || "")
     .single();
 
-  const orgId = membership?.org_id;
+  const orgId = membership?.organisation_id;
 
-  // Fetch stats
+  // Fetch stats in parallel
   const [
     { count: clientCount },
     { count: dossierCount },
     { data: dossiersRed },
-    { count: pendingTasks },
+    { data: orgDossiers },
   ] = await Promise.all([
-    supabase.from("clients").select("*", { count: "exact", head: true }).eq("org_id", orgId || ""),
-    supabase.from("dossiers").select("*", { count: "exact", head: true }).eq("org_id", orgId || ""),
-    supabase.from("dossiers").select("id, name, readiness_status").eq("org_id", orgId || "").eq("readiness_status", "red").limit(5),
-    supabase.from("tasks").select("*", { count: "exact", head: true })
-      .eq("status", "open")
-      .in("dossier_id",
-        (await supabase.from("dossiers").select("id").eq("org_id", orgId || "")).data?.map(d => d.id) || []
-      ),
+    supabase.from("clients").select("*", { count: "exact", head: true }).eq("organisation_id", orgId || ""),
+    supabase.from("dossiers").select("*", { count: "exact", head: true }).eq("organisation_id", orgId || ""),
+    supabase.from("dossiers").select("id, name, readiness_status").eq("organisation_id", orgId || "").eq("readiness_status", "red").limit(5),
+    supabase.from("dossiers").select("id").eq("organisation_id", orgId || ""),
   ]);
+
+  // Fetch pending tasks count
+  const dossierIds = orgDossiers?.map(d => d.id) || [];
+  const { count: pendingTasks } = dossierIds.length > 0
+    ? await supabase.from("tasks").select("*", { count: "exact", head: true })
+        .eq("status", "open")
+        .in("dossier_id", dossierIds)
+    : { count: 0 };
 
   return (
     <div className="space-y-6">

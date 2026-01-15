@@ -5,13 +5,25 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { env } from "@/lib/config";
+import { env, FILE_LIMITS } from "@/lib/config";
 import logger from "@/lib/logger";
+import { checkRateLimit, getIdentifier, rateLimitHeaders } from "@/lib/rate-limit";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { parseCSV } from "@/server/import/csv-parser";
 import { validateInvoiceBatch } from "@/server/validation";
 
 const importLogger = logger.child({ module: "api-import-csv" });
+
+// UUID validation regex
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Sanitize filename to prevent path traversal
+function sanitizeFileName(fileName: string): string {
+  return fileName
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/\.{2,}/g, "_")
+    .slice(0, 255);
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,15 +39,54 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Rate limiting
+    const identifier = getIdentifier(request, user.id);
+    const rateLimitResult = await checkRateLimit(identifier, "import");
+
+    if (!rateLimitResult.success) {
+      importLogger.warn({ userId: user.id }, "Rate limit exceeded for import");
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: rateLimitHeaders(rateLimitResult) }
+      );
+    }
+
     // Get form data
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const dossierId = formData.get("dossier_id") as string | null;
     const organisationId = formData.get("organisation_id") as string | null;
 
+    // Validate required fields
     if (!file || !dossierId || !organisationId) {
       return NextResponse.json(
         { error: "Missing required fields: file, dossier_id, organisation_id" },
+        { status: 400 }
+      );
+    }
+
+    // Validate UUID formats
+    if (!UUID_REGEX.test(dossierId) || !UUID_REGEX.test(organisationId)) {
+      return NextResponse.json(
+        { error: "Invalid dossier_id or organisation_id format" },
+        { status: 400 }
+      );
+    }
+
+    // Validate file size
+    if (file.size > FILE_LIMITS.maxImportSize) {
+      return NextResponse.json(
+        { error: `File too large. Maximum size is ${FILE_LIMITS.maxImportSize / 1024 / 1024}MB` },
+        { status: 400 }
+      );
+    }
+
+    // Validate file type
+    const allowedTypes = ["text/csv", "application/vnd.ms-excel", "text/plain"];
+    const fileExtension = file.name.toLowerCase().split(".").pop();
+    if (!allowedTypes.includes(file.type) && fileExtension !== "csv") {
+      return NextResponse.json(
+        { error: "Invalid file type. Only CSV files are allowed." },
         { status: 400 }
       );
     }
@@ -86,7 +137,8 @@ export async function POST(request: NextRequest) {
 
     // Store file in Supabase storage
     const serviceClient = createServiceClient();
-    const filePath = `${organisationId}/${dossierId}/imports/${Date.now()}-${file.name}`;
+    const sanitizedName = sanitizeFileName(file.name);
+    const filePath = `${organisationId}/${dossierId}/imports/${Date.now()}-${sanitizedName}`;
 
     const { error: uploadError } = await serviceClient.storage
       .from(env.STORAGE_BUCKET_DOCUMENTS)

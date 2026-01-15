@@ -14,9 +14,52 @@ import type {
 } from "./types";
 
 /**
- * Create a connector instance
+ * Database connector record type
+ */
+interface DbConnectorRecord {
+  id: string;
+  type: string;
+  config: Record<string, unknown>;
+  is_active?: boolean;
+}
+
+/**
+ * Create a connector instance from a database record
+ */
+export function createConnector(connector: DbConnectorRecord): ConnectorInterface;
+
+/**
+ * Create a connector instance from provider and config
  */
 export function createConnector(
+  provider: ConnectorProvider,
+  config: ConnectorConfig
+): ConnectorInterface;
+
+/**
+ * Create a connector instance (implementation)
+ */
+export function createConnector(
+  providerOrConnector: ConnectorProvider | DbConnectorRecord,
+  config?: ConnectorConfig
+): ConnectorInterface {
+  // Handle database record format
+  if (typeof providerOrConnector === "object") {
+    const connector = providerOrConnector as DbConnectorRecord;
+    const provider = connector.type as ConnectorProvider;
+    const connectorConfig = connector.config as ConnectorConfig;
+    connectorLogger.info({ provider, connectorId: connector.id }, "Creating connector from record");
+    return createConnectorInternal(provider, connectorConfig);
+  }
+
+  // Handle direct provider/config format
+  return createConnectorInternal(providerOrConnector, config!);
+}
+
+/**
+ * Internal connector creation
+ */
+function createConnectorInternal(
   provider: ConnectorProvider,
   config: ConnectorConfig
 ): ConnectorInterface {

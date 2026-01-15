@@ -1,0 +1,43 @@
+{
+  "name": "E-Invoicing Migration Copilot",
+  "short_name": "E-Invoicing Copilot",
+  "description": "Plateforme SaaS B2B pour la préparation et migration vers la facturation électronique en France",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "lang": "fr-FR",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["business", "finance", "productivity"],
+  "screenshots": [
+    {
+      "src": "/screenshots/dashboard.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "label": "Dashboard principal"
+    },
+    {
+      "src": "/screenshots/validation.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "label": "Validation des factures"
+    }
+  ],
+  "related_applications": [],
+  "prefer_related_applications": false
+}

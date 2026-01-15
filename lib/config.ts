@@ -320,3 +320,16 @@ export const FILE_LIMITS = {
   maxDocumentSize: 25 * 1024 * 1024, // 25MB
   maxRowsPerImport: 10000,
 };
+
+// Type aliases for convenience
+export type PlanId = keyof typeof PLANS;
+
+// Lowercase alias for plans (for import compatibility)
+export const plans = PLANS;
+
+// Lazy-loaded env accessor (for import compatibility)
+export const env = new Proxy({} as ReturnType<typeof getConfig>, {
+  get(_, prop: string) {
+    return getConfig()[prop as keyof ReturnType<typeof getConfig>];
+  },
+});

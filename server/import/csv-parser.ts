@@ -637,3 +637,6 @@ export function getTargetFields(): Array<{
     },
   ];
 }
+
+// Alias for backward compatibility
+export const parseCSV = parseCsv;
